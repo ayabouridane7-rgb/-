@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ظلال المجهول</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@400;700&family=Tajawal:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-black:#08070a;
+    --parchment:#ddd0ae;
+    --parchment-dim:#a89a78;
+    --blood:#7a1620;
+    --blood-bright:#9c2530;
+    --sick-green:#7a9a5a;
+    --amber:#e2a545;
+    --panel:#141210;
+    --panel-border:#3a2a20;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{
+    width:100%; height:100%; overflow:hidden; background:var(--bg-black);
+    font-family:'Tajawal', sans-serif; color:var(--parchment);
+    user-select:none;
+  }
+  #game-canvas{ position:fixed; inset:0; display:block; }
+
+  /* ---------- grain / vignette signature layer ---------- */
+  #vignette{
+    position:fixed; inset:0; pointer-events:none; z-index:5;
+    background: radial-gradient(ellipse at center, rgba(0,0,0,0) 35%, rgba(0,0,0,0.75) 100%);
+  }
+  #grain{
+    position:fixed; inset:0; pointer-events:none; z-index:6; opacity:0.06; mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  #flash-overlay{
+    position:fixed; inset:0; background:#fff; opacity:0; pointer-events:none; z-index:50; transition:opacity .08s;
+  }
+
+  /* ---------- HUD ---------- */
+  #hud{ position:fixed; inset:0; z-index:10; pointer-events:none; display:none; }
+  #crosshair{
+    position:absolute; top:50%; left:50%; width:6px; height:6px; margin:-3px 0 0 -3px;
+    border-radius:50%; background:rgba(221,208,174,0.6); box-shadow:0 0 6px rgba(0,0,0,0.8);
+  }
+  #interact-prompt{
+    position:absolute; bottom:14%; left:50%; transform:translateX(-50%);
+    background:rgba(10,8,6,0.75); border:1px solid var(--panel-border); padding:8px 18px; border-radius:4px;
+    font-size:15px; letter-spacing:.5px; opacity:0; transition:opacity .15s; white-space:nowrap;
+  }
+  #objective{
+    position:absolute; top:18px; right:18px; max-width:260px; text-align:right;
+    background:rgba(10,8,6,0.55); border-right:3px solid var(--blood); padding:10px 14px;
+    font-size:13px; line-height:1.7; color:var(--parchment-dim);
+  }
+  #objective b{ color:var(--amber); display:block; font-size:12px; letter-spacing:1px; margin-bottom:3px;}
+  #topleft-controls{
+    position:absolute; top:18px; left:18px; display:flex; gap:8px; pointer-events:auto;
+  }
+  .icon-btn{
+    width:38px; height:38px; border-radius:50%; background:rgba(10,8,6,0.65); border:1px solid var(--panel-border);
+    color:var(--parchment-dim); display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:16px;
+  }
+  .icon-btn:hover{ color:var(--amber); border-color:var(--amber); }
+  #toast{
+    position:absolute; top:32%; left:50%; transform:translateX(-50%); text-align:center;
+    font-family:'Aref Ruqaa', serif; font-size:26px; color:var(--parchment); text-shadow:0 0 12px rgba(0,0,0,0.9);
+    opacity:0; transition:opacity .6s; pointer-events:none; width:80%;
+  }
+
+  /* ---------- overlays shared style ---------- */
+  .overlay{
+    position:fixed; inset:0; z-index:40; display:flex; align-items:center; justify-content:center;
+    background:radial-gradient(ellipse at center, rgba(15,10,8,0.94) 0%, rgba(4,3,2,0.98) 100%);
+  }
+  .hidden{ display:none !important; }
+  .panel{
+    background:var(--panel); border:1px solid var(--panel-border); border-radius:6px;
+    padding:34px 40px; max-width:560px; width:90%; text-align:center; box-shadow:0 0 60px rgba(0,0,0,0.7);
+  }
+  .title{
+    font-family:'Aref Ruqaa', serif; font-size:52px; color:var(--blood-bright);
+    text-shadow:0 0 18px rgba(122,22,32,0.6), 0 0 3px #000; letter-spacing:2px; margin-bottom:6px;
+  }
+  .subtitle{ color:var(--parchment-dim); font-size:14px; margin-bottom:24px; line-height:1.9; }
+  .btn{
+    background:linear-gradient(180deg, #2a1c16, #1a1210); color:var(--parchment); border:1px solid var(--blood);
+    padding:12px 30px; font-size:16px; border-radius:4px; cursor:pointer; letter-spacing:1px;
+    font-family:'Tajawal',sans-serif; transition:all .15s;
+  }
+  .btn:hover{ background:var(--blood); color:#fff; box-shadow:0 0 20px rgba(122,22,32,0.6); }
+  .btn.secondary{ border-color:var(--panel-border); background:transparent; }
+  .btn.secondary:hover{ background:rgba(255,255,255,0.06); box-shadow:none; color:var(--amber); border-color:var(--amber);}
+  .controls-list{
+    text-align:right; font-size:13px; color:var(--parchment-dim); margin:18px 0; line-height:2.1;
+    border-top:1px solid var(--panel-border); border-bottom:1px solid var(--panel-border); padding:14px 0;
+  }
+  .controls-list span{ color:var(--amber); font-weight:700; }
+
+  /* ---------- journal ---------- */
+  #journal-panel{ max-width:520px; text-align:right; }
+  #journal-list{ max-height:340px; overflow-y:auto; text-align:right; margin:16px 0; }
+  .journal-entry{ border-bottom:1px solid var(--panel-border); padding:12px 4px; }
+  .journal-entry h4{ font-family:'Aref Ruqaa',serif; color:var(--amber); font-size:19px; margin-bottom:6px; }
+  .journal-entry p{ font-size:14px; color:var(--parchment-dim); line-height:1.8; }
+  #journal-empty{ color:var(--parchment-dim); font-size:13px; padding:30px 0; }
+
+  /* ---------- keypad ---------- */
+  #keypad-panel{ max-width:340px; }
+  #keypad-display{
+    background:#000; border:1px solid var(--panel-border); font-size:30px; letter-spacing:12px;
+    text-align:center; padding:12px; margin:16px 0; color:var(--sick-green); min-height:52px; font-family:monospace;
+  }
+  #keypad-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:16px; }
+  .keypad-btn{
+    background:#1a1512; border:1px solid var(--panel-border); color:var(--parchment); font-size:20px;
+    padding:14px 0; border-radius:4px; cursor:pointer;
+  }
+  .keypad-btn:hover{ border-color:var(--amber); color:var(--amber); }
+  #keypad-error{ color:var(--blood-bright); font-size:13px; height:18px; margin-bottom:6px; }
+
+  /* ---------- altar puzzle ---------- */
+  #altar-panel{ max-width:520px; }
+  #altar-slots{ display:flex; justify-content:center; gap:14px; margin:20px 0; }
+  .altar-slot{
+    width:70px; height:70px; border:2px dashed var(--panel-border); border-radius:6px;
+    display:flex; align-items:center; justify-content:center; font-size:30px; background:#100c0a;
+  }
+  .altar-slot.filled{ border-style:solid; border-color:var(--sick-green); }
+  #altar-tokens{ display:flex; justify-content:center; gap:14px; margin-bottom:16px; flex-wrap:wrap; }
+  .altar-token{
+    width:60px; height:60px; border:1px solid var(--panel-border); border-radius:6px; background:#1a1512;
+    display:flex; align-items:center; justify-content:center; font-size:26px; cursor:pointer;
+  }
+  .altar-token:hover{ border-color:var(--amber); }
+  .altar-token.used{ opacity:0.25; pointer-events:none; }
+  #altar-error{ color:var(--blood-bright); font-size:13px; height:18px; }
+
+  #loading-bar{ width:100%; height:4px; background:#221a16; margin-top:18px; border-radius:2px; overflow:hidden;}
+  #loading-fill{ height:100%; width:0%; background:var(--blood); transition:width .2s; }
+</style>
+</head>
+<body>
+
+<canvas id="game-canvas"></canvas>
+<div id="vignette"></div>
+<div id="grain"></div>
+<div id="flash-overlay"></div>
+
+<!-- HUD -->
+<div id="hud">
+  <div id="crosshair"></div>
+  <div id="interact-prompt">اضغط <span style="color:var(--amber)">E</span> للتفاعل</div>
+  <div id="objective"><b>الهدف الحالي</b><span id="objective-text">استكشف المكان... تذكّر كيف وصلت إلى هنا.</span></div>
+  <div id="toast"></div>
+  <div id="topleft-controls">
+    <div class="icon-btn" id="btn-journal" title="دفتر الأدلة (J)">📓</div>
+    <div class="icon-btn" id="btn-flash" title="المصباح (F)">🔦</div>
+    <div class="icon-btn" id="btn-mute" title="كتم الصوت">🔊</div>
+  </div>
+</div>
+
+<!-- Start screen -->
+<div class="overlay" id="start-screen">
+  <div class="panel">
+    <div class="title">ظلال المجهول</div>
+    <div class="subtitle">
+      تستيقظ ولا تتذكر شيئًا سوى الظلام من حولك، ورائحة الرطوبة القديمة، وصوت باب يُغلق في مكانٍ بعيد...
+      عليك أن تستكشف هذا المكان المهجور، وتجمع كل دليل، وتحل كل لغز يقف في طريقك، قبل أن يجدك ما يسكن هذه الجدران.
+    </div>
+    <div class="controls-list">
+      <div><span>WASD</span> — التحرك &nbsp;&nbsp;|&nbsp;&nbsp; <span>الفأرة</span> — النظر حولك</div>
+      <div><span>E</span> — التفاعل مع الأشياء &nbsp;&nbsp;|&nbsp;&nbsp; <span>F</span> — تشغيل/إطفاء المصباح</div>
+      <div><span>J</span> — فتح دفتر الأدلة &nbsp;&nbsp;|&nbsp;&nbsp; <span>ESC</span> — تحرير المؤشر</div>
+    </div>
+    <button class="btn" id="btn-start">ادخل إن كنت تجرؤ</button>
+    <div id="loading-bar" class="hidden"><div id="loading-fill"></div></div>
+  </div>
+</div>
+
+<!-- Pause screen -->
+<div class="overlay hidden" id="pause-screen">
+  <div class="panel">
+    <div class="title" style="font-size:32px;">اللعبة متوقفة</div>
+    <div class="subtitle">أفلتّ المؤشر. اضغط للمتابعة عندما تكون مستعدًا.</div>
+    <button class="btn" id="btn-resume">متابعة</button>
+  </div>
+</div>
+
+<!-- Journal -->
+<div class="overlay hidden" id="journal-screen">
+  <div class="panel" id="journal-panel">
+    <div class="title" style="font-size:30px;">دفتر الأدلة</div>
+    <div id="journal-list"><div id="journal-empty">لم تجد أي دليل بعد...</div></div>
+    <button class="btn secondary" id="btn-close-journal">إغلاق</button>
+  </div>
+</div>
+
+<!-- Keypad puzzle -->
+<div class="overlay hidden" id="keypad-screen">
+  <div class="panel" id="keypad-panel">
+    <div class="title" style="font-size:26px;">باب موصد</div>
+    <div class="subtitle" style="margin-bottom:0;">أدخل الشفرة المكونة من أربعة أرقام</div>
+    <div id="keypad-display">‌</div>
+    <div id="keypad-error"></div>
+    <div id="keypad-grid"></div>
+    <div style="display:flex; gap:10px; justify-content:center;">
+      <button class="btn" id="btn-keypad-confirm">تأكيد</button>
+      <button class="btn secondary" id="btn-keypad-cancel">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<!-- Altar puzzle -->
+<div class="overlay hidden" id="altar-screen">
+  <div class="panel" id="altar-panel">
+    <div class="title" style="font-size:26px;">المذبح الحجري</div>
+    <div class="subtitle" style="margin-bottom:0;">رتّب الرموز الثلاثة بالترتيب الصحيح كما ورد في المذكرة</div>
+    <div id="altar-slots"></div>
+    <div id="altar-error"></div>
+    <div id="altar-tokens"></div>
+    <div style="display:flex; gap:10px; justify-content:center;">
+      <button class="btn" id="btn-altar-confirm">تأكيد</button>
+      <button class="btn secondary" id="btn-altar-clear">إعادة تعيين</button>
+      <button class="btn secondary" id="btn-altar-cancel">إغلاق</button>
+    </div>
+  </div>
+</div>
+
+<!-- Note reading overlay -->
+<div class="overlay hidden" id="note-screen">
+  <div class="panel" id="note-panel">
+    <div class="title" id="note-title" style="font-size:26px;">ورقة</div>
+    <div class="subtitle" id="note-text" style="margin-bottom:0;"></div>
+    <button class="btn" id="btn-note-close" style="margin-top:20px;">إغلاق</button>
+  </div>
+</div>
+
+<!-- Win screen -->
+<div class="overlay hidden" id="win-screen">
+  <div class="panel">
+    <div class="title" style="color:var(--sick-green); text-shadow:0 0 18px rgba(122,154,90,0.6);">لقد نجوت</div>
+    <div class="subtitle" id="win-text"></div>
+    <button class="btn" id="btn-restart">العب مرة أخرى</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+"use strict";
+
+/* ================= AUDIO ================= */
+let audioCtx=null, masterGain=null, droneNodes=null, muted=false;
+function initAudio(){
+  audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+  masterGain = audioCtx.createGain(); masterGain.gain.value = 0.5; masterGain.connect(audioCtx.destination);
+  const o1=audioCtx.createOscillator(); o1.type='sine'; o1.frequency.value=48;
+  const o2=audioCtx.createOscillator(); o2.type='sine'; o2.frequency.value=52;
+  const g=audioCtx.createGain(); g.gain.value=0.06;
+  o1.connect(g); o2.connect(g); g.connect(masterGain);
+  o1.start(); o2.start();
+  droneNodes={o1,o2,g};
+  // slow LFO on drone gain for unease
+  const lfo=audioCtx.createOscillator(); lfo.frequency.value=0.07;
+  const lfoGain=audioCtx.createGain(); lfoGain.gain.value=0.035;
+  lfo.connect(lfoGain); lfoGain.connect(g.gain); lfo.start();
+}
+function noiseBurst(duration, freqStart, freqEnd, vol){
+  if(!audioCtx) return;
+  const o=audioCtx.createOscillator(); o.type='sawtooth';
+  const g=audioCtx.createGain();
+  o.frequency.setValueAtTime(freqStart, audioCtx.currentTime);
+  o.frequency.exponentialRampToValueAtTime(Math.max(freqEnd,1), audioCtx.currentTime+duration);
+  g.gain.setValueAtTime(vol, audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime+duration);
+  o.connect(g); g.connect(masterGain);
+  o.start(); o.stop(audioCtx.currentTime+duration+0.05);
+}
+function playStinger(){ noiseBurst(0.9, 300, 40, 0.5); flashScreen(); }
+function playDoorCreak(){ noiseBurst(1.1, 160, 60, 0.3); }
+function playError(){ noiseBurst(0.3, 220, 90, 0.35); }
+function playChime(){
+  if(!audioCtx) return;
+  [523,659,784].forEach((f,i)=>{
+    const o=audioCtx.createOscillator(); o.type='sine'; o.frequency.value=f;
+    const g=audioCtx.createGain(); g.gain.value=0.0001;
+    o.connect(g); g.connect(masterGain);
+    const t=audioCtx.currentTime+i*0.12;
+    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.18,t+0.05); g.gain.exponentialRampToValueAtTime(0.0001,t+0.6);
+    o.start(t); o.stop(t+0.7);
+  });
+}
+function flashScreen(){
+  const f=document.getElementById('flash-overlay'); f.style.opacity='0.9';
+  setTimeout(()=>{ f.style.opacity='0'; }, 90);
+}
+
+/* ================= THREE SETUP ================= */
+const canvas=document.getElementById('game-canvas');
+const renderer=new THREE.WebGLRenderer({canvas, antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+
+const scene=new THREE.Scene();
+scene.fog=new THREE.FogExp2(0x030202, 0.055);
+
+const camera=new THREE.PerspectiveCamera(72, window.innerWidth/window.innerHeight, 0.05, 100);
+camera.rotation.order='YXZ';
+
+window.addEventListener('resize', ()=>{
+  camera.aspect=window.innerWidth/window.innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+/* ---------- materials ---------- */
+const matFloor=new THREE.MeshStandardMaterial({color:0x1c1712, roughness:0.95});
+const matWall=new THREE.MeshStandardMaterial({color:0x151110, roughness:0.98});
+const matCeil=new THREE.MeshStandardMaterial({color:0x0d0a08, roughness:1});
+const matWood=new THREE.MeshStandardMaterial({color:0x2e2018, roughness:0.85});
+const matStone=new THREE.MeshStandardMaterial({color:0x2a2723, roughness:0.9});
+const matMetal=new THREE.MeshStandardMaterial({color:0x2b2b2e, roughness:0.5, metalness:0.6});
+const matGlow=new THREE.MeshStandardMaterial({color:0x7a9a5a, emissive:0x4c6a35, emissiveIntensity:1});
+const matNote=new THREE.MeshStandardMaterial({color:0xddd0ae, roughness:0.9});
+const matDoor=new THREE.MeshStandardMaterial({color:0x241a14, roughness:0.8});
+const matMirror=new THREE.MeshStandardMaterial({color:0x11151a, roughness:0.15, metalness:0.8});
+
+/* ---------- lighting ---------- */
+const ambient=new THREE.AmbientLight(0x1a1a26, 0.55);
+scene.add(ambient);
+
+const flashlight=new THREE.SpotLight(0xe2c98a, 0.0, 14, Math.PI/7, 0.5, 1.4);
+flashlight.castShadow=false;
+camera.add(flashlight); camera.add(flashlight.target);
+flashlight.position.set(0,0,0); flashlight.target.position.set(0,0,-1);
+scene.add(camera);
+
+const candles=[]; // {light, baseIntensity}
+function addCandle(x,y,z,color,intensity,dist){
+  const l=new THREE.PointLight(color, intensity, dist, 2);
+  l.position.set(x,y,z); scene.add(l);
+  candles.push({light:l, base:intensity, seed:Math.random()*100});
+  const geo=new THREE.SphereGeometry(0.06,8,8);
+  const mesh=new THREE.Mesh(geo, new THREE.MeshBasicMaterial({color:color}));
+  mesh.position.set(x,y,z); scene.add(mesh);
+}
+
+/* ================= LEVEL GEOMETRY ================= */
+const HALL_MINX=-6, HALL_MAXX=6, HALL_MAXZ=48, WALL_H=4.2;
+const collidables=[]; // {minX,maxX,minZ,maxZ}
+const group=new THREE.Group(); scene.add(group);
+
+function box(w,h,d,mat,x,y,z, addCollision){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat);
+  m.position.set(x,y,z); group.add(m);
+  if(addCollision){ collidables.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2}); }
+  return m;
+}
+
+// floor & ceiling
+box(HALL_MAXX-HALL_MINX, 0.2, HALL_MAXZ, matFloor, 0, -0.1, HALL_MAXZ/2, false);
+box(HALL_MAXX-HALL_MINX, 0.2, HALL_MAXZ, matCeil, 0, WALL_H, HALL_MAXZ/2, false);
+// side walls
+box(0.3, WALL_H, HALL_MAXZ, matWall, HALL_MINX, WALL_H/2, HALL_MAXZ/2, true);
+box(0.3, WALL_H, HALL_MAXZ, matWall, HALL_MAXX, WALL_H/2, HALL_MAXZ/2, true);
+// back wall (start) and front wall (end), each with a doorway gap handled by leaving corridor open in +z; add end cap
+box(HALL_MAXX-HALL_MINX, WALL_H, 0.3, matWall, 0, WALL_H/2, -0.2, true);
+box(HALL_MAXX-HALL_MINX, WALL_H, 0.3, matWall, 0, WALL_H/2, HALL_MAXZ+0.2, true);
+
+// decorative wall lamps / candles along the path
+addCandle(-5.6,2.4,4, 0xffb35c, 0.9, 9);
+addCandle(5.6,2.4,9, 0xffb35c, 0.7, 9);
+addCandle(-5.6,2.4,18, 0x9adf8a, 0.6, 8);
+addCandle(5.6,2.4,23, 0xffb35c, 0.8, 9);
+addCandle(-5.6,2.4,27, 0xff8a5c, 0.5, 8);
+addCandle(0,2.6,31, 0x8a5cff, 0.5, 7);
+addCandle(-5.6,2.4,38, 0xffb35c, 0.7, 9);
+addCandle(0,2.2,44, 0xdfcf9a, 0.9, 10);
+
+/* ---- Entrance area decor (z 0-11) ---- */
+box(1.2,1.0,0.5, matWood, -4.6,0.5,3, true); // bench
+box(0.6,1.8,0.4, matWood, 4.8,0.9,2, true);  // coat rack base
+const mirrorMesh=box(1.2,2.0,0.06, matMirror, 5.7,1.6,7.6, false);
+
+/* ---- Library area (z 12-28): bookshelves + desk ---- */
+for(let z=14; z<=27; z+=4){
+  box(0.4,2.6,3.2, matWood, -5.7,1.3,z, true);
+  box(0.4,2.6,3.2, matWood, 5.7,1.3,z+1.5, true);
+}
+const deskMesh=box(1.6,0.9,0.8, matWood, -3.6,0.45,17, true);
+
+/* ---- Gate 1 : keypad door at z=15 ---- */
+const gate1=box(HALL_MAXX-HALL_MINX-0.4,WALL_H-0.3,0.25, matDoor, 0, (WALL_H-0.3)/2, 15, false);
+let gate1Open=false;
+collidables.push({minX:HALL_MINX,maxX:HALL_MAXX,minZ:14.85,maxZ:15.15, id:'gate1'});
+const keypadPanelMesh=box(0.35,0.35,0.06, matMetal, 5.3, 1.3, 15.2, false);
+
+/* ---- Basement/study area (z 29-44): altar + candles + statues ---- */
+box(1.6,0.9,1.6, matStone, 0,0.45,30, true); // altar base
+const altarTopMesh=box(1.8,0.15,1.8, matStone, 0,0.95,30, false);
+
+/* ---- Gate 2 at z=31 ---- */
+const gate2=box(HALL_MAXX-HALL_MINX-0.4,WALL_H-0.3,0.25, matDoor, 0, (WALL_H-0.3)/2, 31, false);
+let gate2Open=false;
+collidables.push({minX:HALL_MINX,maxX:HALL_MAXX,minZ:30.85,maxZ:31.15, id:'gate2'});
+
+/* ---- Exit chamber (z 32-48) ---- */
+box(1.0,2.2,0.4, matWood, 4.6,1.1,40, true);
+const exitDoorMesh=box(1.6,3.0,0.2, matDoor, 0,1.5,47.6, false);
+
+/* ================= INTERACTABLES ================= */
+const interactables=[]; // {mesh, type, id, range}
+function makeNoteMesh(x,y,z, ry){
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(0.32,0.42), matNote);
+  m.position.set(x,y,z); if(ry) m.rotation.y=ry;
+  m.rotation.x=-0.15;
+  group.add(m); return m;
+}
+function makeTokenMesh(x,y,z,color,symbolChar){
+  const m=new THREE.Mesh(new THREE.OctahedronGeometry(0.22,0), new THREE.MeshStandardMaterial({color:color, emissive:color, emissiveIntensity:0.45, roughness:0.4}));
+  m.position.set(x,y,z); group.add(m); return m;
+}
+
+// Note 1: contains the keypad code
+const CODE = "3719";
+const note1Mesh = makeNoteMesh(-3.9,0.95,17.3, 0.3);
+interactables.push({mesh:note1Mesh, type:'note', id:'note1', range:1.6,
+  title:'صفحة ممزقة على المكتب', text:'"...لا يمكنني الثقة بأحد بعد الآن. غيّرت شفرة الباب الحديدي إلى 3719 حتى لا يدخل أحدٌ سواي. الله يرحمني إن كنت مخطئًا."'});
+
+// Note 2: order clue for altar (moon, star, sun)
+const note2Mesh = makeNoteMesh(3.4,0.95,20, -0.4);
+const REQUIRED_ORDER=['moon','star','sun'];
+interactables.push({mesh:note2Mesh, type:'note', id:'note2', range:1.6,
+  title:'مذكرة الطقوس القديمة', text:'"القمر يفتح العين الأولى، ثم النجمة تُضيء الطريق، وأخيرًا الشمس تكسر الظلام. رتّبها كما ذُكر على المذبح، وإلا استيقظ ما ينبغي أن ينام."'});
+
+// Symbol tokens
+const tokenMoon = makeTokenMesh(-4.2,1.1,20.5, 0x9ad0ff);
+interactables.push({mesh:tokenMoon, type:'token', id:'moon', range:1.4, label:'☾', title:'رمز القمر', text:'قطعة نحاسية باردة منقوش عليها هلال. تشعر ببرودة غريبة عند لمسها.'});
+
+const tokenStar = makeTokenMesh(4.3,1.1,23.5, 0xffe08a);
+interactables.push({mesh:tokenStar, type:'token', id:'star', range:1.4, label:'✦', title:'رمز النجمة', text:'قطعة صغيرة على شكل نجمة، تلمع بضوء خافت من تلقاء نفسها.'});
+
+const tokenSun = makeTokenMesh(-3.6,1.1,26.5, 0xff9a5c);
+interactables.push({mesh:tokenSun, type:'token', id:'sun', range:1.4, label:'☀', title:'رمز الشمس', text:'قرص نحاسي دافئ بشكل غريب، رغم برودة المكان من حوله.'});
+
+// Final note near exit
+const note3Mesh = makeNoteMesh(0,0.95,41, 0);
+interactables.push({mesh:note3Mesh, type:'note', id:'note3', range:1.6,
+  title:'الصفحة الأخيرة', text:'"إن كنت تقرأ هذا، فأنت الآن تعرف ما عرفته: هذا المكان لا يحبس الأجساد، بل يحبس الذكريات. الباب أمامك هو الطريق الوحيد للخروج بما تبقى من عقلك."'});
+
+// Gate interactables
+interactables.push({mesh:gate1, type:'gate1', id:'gate1', range:1.8});
+interactables.push({mesh:gate2, type:'gate2', id:'gate2', range:1.8});
+interactables.push({mesh:altarTopMesh, type:'altar', id:'altar', range:2.0});
+interactables.push({mesh:exitDoorMesh, type:'exit', id:'exit', range:2.0});
+
+/* game state */
+const state={
+  collectedNotes:[], // {id,title,text}
+  hasCode:false,
+  tokens:{moon:false, star:false, sun:false},
+  gate1Open:false, gate2Open:false,
+  finalNoteRead:false,
+  mirrorScareTriggered:false,
+  flashlightOn:false,
+  won:false, paused:true, journalOpen:false, puzzleOpen:false,
+};
+function addJournalEntry(id,title,text){
+  if(state.collectedNotes.find(n=>n.id===id)) return;
+  state.collectedNotes.push({id,title,text});
+  renderJournal();
+}
+function setObjective(text){ document.getElementById('objective-text').textContent=text; }
+
+/* ================= PLAYER ================= */
+const player={ x:0, y:1.65, z:2, yaw:Math.PI, pitch:0, speed:2.8 };
+camera.position.set(player.x, player.y, player.z);
+camera.rotation.y=player.yaw;
+
+const keys={};
+window.addEventListener('keydown', e=>{ keys[e.code]=true; onKeyDown(e); });
+window.addEventListener('keyup', e=>{ keys[e.code]=false; });
+
+let pointerLocked=false;
+canvas.addEventListener('click', ()=>{
+  if(!state.paused && !state.journalOpen && !state.puzzleOpen){ canvas.requestPointerLock(); }
+});
+document.addEventListener('pointerlockchange', ()=>{
+  pointerLocked = (document.pointerLockElement===canvas);
+  if(!pointerLocked && !state.journalOpen && !state.puzzleOpen && !state.paused && !state.won){
+    showPause();
+  }
+});
+document.addEventListener('mousemove', e=>{
+  if(!pointerLocked) return;
+  const sens=0.0022;
+  player.yaw -= e.movementX*sens;
+  player.pitch -= e.movementY*sens;
+  const lim=Math.PI/2-0.05;
+  if(player.pitch>lim) player.pitch=lim;
+  if(player.pitch<-lim) player.pitch=-lim;
+});
+
+function resolveCollision(nx, nz){
+  const R=0.35;
+  let x=nx, z=nz;
+  // hall bounds
+  if(x<HALL_MINX+R) x=HALL_MINX+R;
+  if(x>HALL_MAXX-R) x=HALL_MAXX-R;
+  if(z<0.3) z=0.3;
+  if(z>HALL_MAXZ-0.3) z=HALL_MAXZ-0.3;
+  for(const c of collidables){
+    if(c.id==='gate1' && state.gate1Open) continue;
+    if(c.id==='gate2' && state.gate2Open) continue;
+    const ex=Math.max(c.minX-R, Math.min(x, c.maxX+R));
+    const ez=Math.max(c.minZ-R, Math.min(z, c.maxZ+R));
+    // if point inside expanded box -> push out along smaller axis
+    if(x>c.minX-R && x<c.maxX+R && z>c.minZ-R && z<c.maxZ+R){
+      const dxL=x-(c.minX-R), dxR=(c.maxX+R)-x, dzT=z-(c.minZ-R), dzB=(c.maxZ+R)-z;
+      const minD=Math.min(dxL,dxR,dzT,dzB);
+      if(minD===dxL) x=c.minX-R; else if(minD===dxR) x=c.maxX+R;
+      else if(minD===dzT) z=c.minZ-R; else z=c.maxZ+R;
+    }
+  }
+  return {x,z};
+}
+
+const clock=new THREE.Clock();
+function updatePlayer(dt){
+  if(state.paused || state.journalOpen || state.puzzleOpen || state.won) return;
+  const forward={x:-Math.sin(player.yaw), z:-Math.cos(player.yaw)};
+  const right={x:-forward.z, z:forward.x};
+  let mx=0, mz=0;
+  if(keys['KeyW']||keys['ArrowUp']){ mx+=forward.x; mz+=forward.z; }
+  if(keys['KeyS']||keys['ArrowDown']){ mx-=forward.x; mz-=forward.z; }
+  if(keys['KeyD']||keys['ArrowRight']){ mx+=right.x; mz+=right.z; }
+  if(keys['KeyA']||keys['ArrowLeft']){ mx-=right.x; mz-=right.z; }
+  const len=Math.hypot(mx,mz);
+  if(len>0.001){ mx/=len; mz/=len; }
+  const spd=(keys['ShiftLeft']||keys['ShiftRight']) ? player.speed*1.55 : player.speed;
+  const nx=player.x+mx*spd*dt;
+  const nz=player.z+mz*spd*dt;
+  const resolved=resolveCollision(nx,nz);
+  player.x=resolved.x; player.z=resolved.z;
+
+  camera.position.set(player.x, player.y + Math.sin(performance.now()*0.004)*(len>0.01?0.02:0), player.z);
+  camera.rotation.y=player.yaw; camera.rotation.x=player.pitch;
+}
+
+/* ================= RAYCAST INTERACTION ================= */
+const raycaster=new THREE.Raycaster();
+let currentTarget=null;
+function updateRaycast(){
+  if(state.paused||state.journalOpen||state.puzzleOpen||state.won){
+    document.getElementById('interact-prompt').style.opacity=0; currentTarget=null; return;
+  }
+  raycaster.set(camera.position, new THREE.Vector3(-Math.sin(player.yaw)*Math.cos(player.pitch), Math.sin(player.pitch), -Math.cos(player.yaw)*Math.cos(player.pitch)));
+  let best=null, bestDist=Infinity;
+  for(const it of interactables){
+    if(it.done) continue;
+    const d=camera.position.distanceTo(it.mesh.position);
+    if(d>it.range+1.5) continue;
+    const hit=raycaster.intersectObject(it.mesh, false);
+    if(hit.length && hit[0].distance<=it.range+1.2 && hit[0].distance<bestDist){ best=it; bestDist=hit[0].distance; }
+  }
+  currentTarget=best;
+  const prompt=document.getElementById('interact-prompt');
+  if(best){
+    prompt.style.opacity=1;
+    prompt.innerHTML = promptLabel(best) + ' — اضغط <span style="color:var(--amber)">E</span> للتفاعل';
+  } else { prompt.style.opacity=0; }
+}
+function promptLabel(it){
+  switch(it.type){
+    case 'note': return 'قراءة الورقة';
+    case 'token': return 'التقاط ' + it.title;
+    case 'gate1': return state.gate1Open ? 'باب مفتوح' : 'باب موصد بشفرة';
+    case 'gate2': return state.gate2Open ? 'باب مفتوح' : 'باب مغلق بطقوس';
+    case 'altar': return 'المذبح الحجري';
+    case 'exit': return 'باب الخروج';
+    default: return 'تفاعل';
+  }
+}
+
+function showToast(text, dur){
+  const t=document.getElementById('toast'); t.textContent=text; t.style.opacity=1;
+  clearTimeout(t._timer); t._timer=setTimeout(()=>{ t.style.opacity=0; }, dur||2600);
+}
+
+function onKeyDown(e){
+  if(e.code==='KeyE'){ tryInteract(); }
+  if(e.code==='KeyJ'){ toggleJournal(); }
+  if(e.code==='KeyF'){ toggleFlashlight(); }
+}
+
+function tryInteract(){
+  if(!currentTarget || state.paused || state.journalOpen || state.puzzleOpen || state.won) return;
+  const it=currentTarget;
+  if(it.type==='note'){
+    openNote(it.title, it.text);
+    addJournalEntry(it.id, it.title, it.text);
+    if(it.id==='note1'){ state.hasCode=true; setObjective('اعثر على شفرة الباب الحديدي... وجدتها بالفعل، توجّه إليه.'); }
+    if(it.id==='note2'){ setObjective('اجمع الرموز الثلاثة ورتّبها على المذبح بالترتيب الصحيح.'); }
+    if(it.id==='note3'){ state.finalNoteRead=true; setObjective('توجّه إلى باب الخروج.'); }
+  }
+  else if(it.type==='token'){
+    state.tokens[it.id]=true;
+    it.done=true; it.mesh.visible=false;
+    addJournalEntry(it.id, it.title, it.text);
+    showToast('حصلت على '+it.title);
+  }
+  else if(it.type==='gate1'){
+    if(state.gate1Open){ showToast('الباب مفتوح بالفعل'); return; }
+    if(!state.hasCode){ showToast('باب حديدي ثقيل، يحتاج شفرة رقمية...'); return; }
+    openKeypad();
+  }
+  else if(it.type==='gate2'){
+    if(state.gate2Open){ showToast('الباب مفتوح بالفعل'); return; }
+    showToast('يبدو أن هذا الباب يُفتح من خلال طقوس المذبح خلفك');
+  }
+  else if(it.type==='altar'){
+    if(state.gate2Open){ showToast('لقد أتممت الطقوس بالفعل'); return; }
+    const have = state.tokens.moon && state.tokens.star && state.tokens.sun;
+    if(!have){ showToast('تحتاج الرموز الثلاثة قبل استخدام المذبح'); return; }
+    openAltar();
+  }
+  else if(it.type==='exit'){
+    if(!state.gate2Open){ showToast('الباب مغلق. لا بد من وجود طريق آخر...'); return; }
+    if(!state.finalNoteRead){ showToast('شيء ما يخبرك أن عليك القراءة أولاً قبل الرحيل'); return; }
+    triggerWin();
+  }
+}
+
+/* ---------- notes overlay ---------- */
+function openNote(title, text){
+  document.getElementById('note-title').textContent=title;
+  document.getElementById('note-text').textContent=text;
+  document.getElementById('note-screen').classList.remove('hidden');
+  state.puzzleOpen=true; document.exitPointerLock();
+}
+document.getElementById('btn-note-close').addEventListener('click', ()=>{
+  document.getElementById('note-screen').classList.add('hidden');
+  state.puzzleOpen=false;
+});
+
+/* ---------- journal ---------- */
+function renderJournal(){
+  const list=document.getElementById('journal-list');
+  if(state.collectedNotes.length===0){ list.innerHTML='<div id="journal-empty">لم تجد أي دليل بعد...</div>'; return; }
+  list.innerHTML = state.collectedNotes.map(n=>`<div class="journal-entry"><h4>${n.title}</h4><p>${n.text}</p></div>`).join('');
+}
+function toggleJournal(){
+  if(state.paused||state.puzzleOpen) return;
+  state.journalOpen=!state.journalOpen;
+  document.getElementById('journal-screen').classList.toggle('hidden', !state.journalOpen);
+  if(state.journalOpen) document.exitPointerLock();
+}
+document.getElementById('btn-journal').addEventListener('click', toggleJournal);
+document.getElementById('btn-close-journal').addEventListener('click', toggleJournal);
+
+/* ---------- flashlight ---------- */
+function toggleFlashlight(){
+  state.flashlightOn=!state.flashlightOn;
+  flashlight.intensity = state.flashlightOn ? 1.6 : 0.0;
+}
+document.getElementById('btn-flash').addEventListener('click', toggleFlashlight);
+
+/* ---------- mute ---------- */
+document.getElementById('btn-mute').addEventListener('click', (e)=>{
+  muted=!muted;
+  if(masterGain) masterGain.gain.value = muted?0:0.5;
+  e.target.textContent = muted?'🔇':'🔊';
+});
+
+/* ---------- keypad puzzle ---------- */
+let keypadEntry='';
+function buildKeypad(){
+  const grid=document.getElementById('keypad-grid');
+  grid.innerHTML='';
+  const digits=['1','2','3','4','5','6','7','8','9','⌫','0','✕'];
+  digits.forEach(d=>{
+    const b=document.createElement('div'); b.className='keypad-btn'; b.textContent=d;
+    b.addEventListener('click', ()=>{
+      if(d==='⌫'){ keypadEntry=keypadEntry.slice(0,-1); }
+      else if(d==='✕'){ keypadEntry=''; }
+      else if(keypadEntry.length<4){ keypadEntry+=d; }
+      updateKeypadDisplay();
+    });
+    grid.appendChild(b);
+  });
+}
+function updateKeypadDisplay(){
+  document.getElementById('keypad-display').textContent = keypadEntry || '‌';
+}
+function openKeypad(){
+  keypadEntry=''; updateKeypadDisplay();
+  document.getElementById('keypad-error').textContent='';
+  document.getElementById('keypad-screen').classList.remove('hidden');
+  state.puzzleOpen=true; document.exitPointerLock();
+}
+function closeKeypad(){ document.getElementById('keypad-screen').classList.add('hidden'); state.puzzleOpen=false; }
+document.getElementById('btn-keypad-cancel').addEventListener('click', closeKeypad);
+document.getElementById('btn-keypad-confirm').addEventListener('click', ()=>{
+  if(keypadEntry===CODE){
+    state.gate1Open=true; playDoorCreak(); closeKeypad();
+    showToast('صرير معدني... الباب انفتح.');
+    setObjective('توغّل أعمق، وابحث عن رموز الطقوس القديمة.');
+  } else {
+    playError();
+    document.getElementById('keypad-error').textContent='شفرة خاطئة';
+  }
+});
+buildKeypad();
+
+/* ---------- altar puzzle ---------- */
+let altarSlots=[null,null,null];
+const tokenIcons={moon:'☾', star:'✦', sun:'☀'};
+const tokenTitles={moon:'رمز القمر', star:'رمز النجمة', sun:'رمز الشمس'};
+function renderAltar(){
+  const slotsDiv=document.getElementById('altar-slots');
+  slotsDiv.innerHTML = altarSlots.map((s,i)=>`<div class="altar-slot ${s?'filled':''}" data-i="${i}">${s?tokenIcons[s]:''}</div>`).join('');
+  slotsDiv.querySelectorAll('.altar-slot').forEach(el=>{
+    el.addEventListener('click', ()=>{
+      const i=+el.dataset.i;
+      if(altarSlots[i]){ altarSlots[i]=null; renderAltar(); }
+    });
+  });
+  const tokensDiv=document.getElementById('altar-tokens');
+  const ids=['moon','star','sun'];
+  tokensDiv.innerHTML = ids.map(id=>{
+    const used=altarSlots.includes(id);
+    return `<div class="altar-token ${used?'used':''}" data-id="${id}">${tokenIcons[id]}</div>`;
+  }).join('');
+  tokensDiv.querySelectorAll('.altar-token').forEach(el=>{
+    el.addEventListener('click', ()=>{
+      const id=el.dataset.id;
+      if(altarSlots.includes(id)) return;
+      const emptyIdx=altarSlots.indexOf(null);
+      if(emptyIdx===-1) return;
+      altarSlots[emptyIdx]=id; renderAltar();
+    });
+  });
+}
+function openAltar(){
+  altarSlots=[null,null,null];
+  document.getElementById('altar-error').textContent='';
+  renderAltar();
+  document.getElementById('altar-screen').classList.remove('hidden');
+  state.puzzleOpen=true; document.exitPointerLock();
+}
+function closeAltar(){ document.getElementById('altar-screen').classList.add('hidden'); state.puzzleOpen=false; }
+document.getElementById('btn-altar-cancel').addEventListener('click', closeAltar);
+document.getElementById('btn-altar-clear').addEventListener('click', ()=>{ altarSlots=[null,null,null]; renderAltar(); });
+document.getElementById('btn-altar-confirm').addEventListener('click', ()=>{
+  if(altarSlots.includes(null)){ document.getElementById('altar-error').textContent='ضع الرموز الثلاثة أولاً'; return; }
+  const ok = altarSlots[0]===REQUIRED_ORDER[0] && altarSlots[1]===REQUIRED_ORDER[1] && altarSlots[2]===REQUIRED_ORDER[2];
+  if(ok){
+    state.gate2Open=true; playChime(); closeAltar();
+    showToast('صوت حجري عميق... الطريق انفتح.');
+    setObjective('اقرأ الصفحة الأخيرة قرب المخرج، ثم غادر هذا المكان.');
+  } else {
+    playError();
+    document.getElementById('altar-error').textContent='الترتيب خاطئ... حاول مجددًا';
+  }
+});
+
+/* ================= JUMP SCARE (mirror) ================= */
+let scareFigure=null;
+function buildScareFigure(){
+  const g=new THREE.Group();
+  const body=new THREE.Mesh(new THREE.CapsuleGeometry ? new THREE.CapsuleGeometry(0.28,1.1,4,8) : new THREE.CylinderGeometry(0.28,0.28,1.4,8), new THREE.MeshBasicMaterial({color:0x000000}));
+  body.position.y=0.9; g.add(body);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(0.22,8,8), new THREE.MeshBasicMaterial({color:0x000000}));
+  head.position.y=1.75; g.add(head);
+  g.visible=false;
+  scene.add(g);
+  return g;
+}
+scareFigure=buildScareFigure();
+function triggerMirrorScare(){
+  if(state.mirrorScareTriggered) return;
+  state.mirrorScareTriggered=true;
+  scareFigure.position.set(5.6,0,7.6);
+  scareFigure.visible=true;
+  playStinger();
+  setTimeout(()=>{ scareFigure.visible=false; }, 550);
+}
+
+/* ================= MAIN LOOP ================= */
+function updateCandles(t){
+  for(const c of candles){
+    const flick = 0.75 + 0.25*Math.sin(t*3+c.seed) + (Math.random()-0.5)*0.12;
+    c.light.intensity = Math.max(0.05, c.base*flick);
+  }
+}
+function checkTriggers(){
+  if(!state.mirrorScareTriggered && player.z>6.5 && player.z<9.5 && Math.abs(player.x-5.6)<2.2){
+    triggerMirrorScare();
+  }
+}
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(), 0.05);
+  const t=clock.elapsedTime;
+  updatePlayer(dt);
+  updateRaycast();
+  updateCandles(t);
+  checkTriggers();
+  // gentle gate slide animation
+  gate1.position.y = state.gate1Open ? THREE.MathUtils.lerp(gate1.position.y, WALL_H+2, dt*1.5) : (WALL_H-0.3)/2;
+  gate2.position.y = state.gate2Open ? THREE.MathUtils.lerp(gate2.position.y, WALL_H+2, dt*1.5) : (WALL_H-0.3)/2;
+  renderer.render(scene, camera);
+}
+
+/* ================= SCREEN FLOW ================= */
+function showPause(){ state.paused=true; document.getElementById('pause-screen').classList.remove('hidden'); document.getElementById('hud').style.display='none'; }
+function hidePause(){ state.paused=false; document.getElementById('pause-screen').classList.add('hidden'); document.getElementById('hud').style.display='block'; }
+
+document.getElementById('btn-resume').addEventListener('click', ()=>{
+  hidePause(); canvas.requestPointerLock();
+});
+
+document.getElementById('btn-start').addEventListener('click', ()=>{
+  if(!audioCtx) initAudio();
+  document.getElementById('start-screen').classList.add('hidden');
+  document.getElementById('hud').style.display='block';
+  state.paused=false;
+  setObjective('استكشف المكان، واعثر على أي ورقة أو دليل قد يفسّر ما حدث.');
+  canvas.requestPointerLock();
+});
+
+function triggerWin(){
+  state.won=true;
+  document.exitPointerLock();
+  document.getElementById('hud').style.display='none';
+  document.getElementById('win-text').textContent =
+    'دفعت الباب الثقيل ورأيت ضوء الفجر لأول مرة منذ ما يبدو دهرًا. خرجت من الظلال، لكنّ جزءًا منك سيبقى هناك إلى الأبد يتساءل: ماذا كنت حقًا داخل ذلك المكان؟';
+  document.getElementById('win-screen').classList.remove('hidden');
+}
+document.getElementById('btn-restart').addEventListener('click', ()=>{ window.location.reload(); });
+
+animate();
+})();
+</script>
+</body>
+  </html>
